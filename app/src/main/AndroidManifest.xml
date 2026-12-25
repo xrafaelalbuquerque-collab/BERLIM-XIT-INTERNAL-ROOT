@@ -11,7 +11,7 @@
 
     <application
         android:label="NX Internal"
-        android:theme="@style/Theme.NX"">
+        android:theme="@style/Theme.NX">
 
         <activity
             android:name=".MainActivity"
