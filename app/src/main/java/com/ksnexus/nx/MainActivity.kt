@@ -1,6 +1,6 @@
 package com.ksnexus.nx
 
-import android.os.Process
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -8,10 +8,9 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     private lateinit var status: TextView
 
@@ -85,14 +84,14 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val cmd = "cp '${injectorLocal.absolutePath}' /data/local/tmp/nx_injector && " +
-        "cp '${payloadLocal.absolutePath}' /data/local/tmp/libnx_payload.so && " +
-        "chmod 755 /data/local/tmp/nx_injector && " +
-        "chmod 644 /data/local/tmp/libnx_payload.so && " +
-        "rm -f /data/local/tmp/nx_payload.txt && " +
-        "PID=\$(pidof com.dts.freefireth | tr ' ' '\\n' | head -n1) && " +
-        "if [ -z \"\$PID\" ]; then echo 'GAME_NOT_RUNNING'; exit 1; fi && " +
-        "/data/local/tmp/nx_injector \$PID /data/local/tmp/libnx_payload.so"
-                
+                        "cp '${payloadLocal.absolutePath}' /data/local/tmp/libnx_payload.so && " +
+                        "chmod 755 /data/local/tmp/nx_injector && " +
+                        "chmod 644 /data/local/tmp/libnx_payload.so && " +
+                        "rm -f /data/local/tmp/nx_payload.txt && " +
+                        "PID=\$(pidof com.dts.freefireth | tr ' ' '\\n' | head -n1) && " +
+                        "if [ -z \"\$PID\" ]; then echo 'GAME_NOT_RUNNING'; exit 1; fi && " +
+                        "/data/local/tmp/nx_injector \$PID /data/local/tmp/libnx_payload.so"
+
                 val p = ProcessBuilder("su", "-c", cmd)
                     .redirectErrorStream(true)
                     .start()
