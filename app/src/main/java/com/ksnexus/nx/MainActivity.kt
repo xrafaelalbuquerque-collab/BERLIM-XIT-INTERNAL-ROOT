@@ -8,73 +8,100 @@ import android.util.Log
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var diag: File
     @Volatile private var busy = false
 
+    private fun w(msg: String) {
+        try { diag.appendText("${System.currentTimeMillis()} $msg\n") } catch (_: Throwable) {}
+        Log.i("NXDIAG", msg)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        Log.i("NXDIAG", "onCreate start")
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.gravity = Gravity.CENTER_HORIZONTAL
-        root.setPadding(48, 48, 48, 48)
-        root.setBackgroundColor(0xFF0B0F14.toInt())
+        val base = getExternalFilesDir(null) ?: filesDir
+        diag = File(base, "nx_diag.txt")
+        try { diag.writeText("") } catch (_: Throwable) {}
+        w("onCreate start")
 
-        status = TextView(this)
-        status.text = "pronto"
-        status.setTextColor(Color.WHITE)
-        status.textSize = 12f
-        status.gravity = Gravity.CENTER
-        status.setPadding(0, 24, 0, 24)
-
-        val open = Button(this)
-        open.text = "1. Abrir Free Fire"
-        open.setOnClickListener { safeOpenFF() }
-
-        val inject = Button(this)
-        inject.text = "2. Injetar"
-        inject.setOnClickListener { safeInject() }
-
-        val both = Button(this)
-        both.text = "Abrir + Injetar (aguarda 8s)"
-        both.setOnClickListener {
-            safeOpenFF()
-            status.text = "aguardando FF abrir..."
-            Thread {
-                try { Thread.sleep(8000) } catch (_: InterruptedException) {}
-                safeInject()
-            }.start()
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val sw = StringWriter()
+            e.printStackTrace(PrintWriter(sw))
+            w("UNCAUGHT: ${e.javaClass.name}: ${e.message}\n$sw")
         }
 
-        root.addView(status)
-        root.addView(open)
-        root.addView(inject)
-        root.addView(both)
+        try {
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(48, 48, 48, 48)
+                setBackgroundColor(0xFF0B0F14.toInt())
+            }
 
-        setContentView(root)
-        Log.i("NXDIAG", "setContentView done")
+            status = TextView(this).apply {
+                text = "pronto"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(0, 24, 0, 24)
+            }
+
+            val open = Button(this).apply { text = "1. Abrir Free Fire" }
+            open.setOnClickListener { safeOpenFF() }
+
+            val inject = Button(this).apply { text = "2. Injetar" }
+            inject.setOnClickListener { safeInject() }
+
+            val both = Button(this).apply { text = "Abrir + Injetar (aguarda 8s)" }
+            both.setOnClickListener {
+                safeOpenFF()
+                status.text = "aguardando FF abrir..."
+                Thread {
+                    try { Thread.sleep(8000) } catch (_: InterruptedException) {}
+                    safeInject()
+                }.start()
+            }
+
+            listOf(status, open, inject, both).forEach {
+                root.addView(it, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+            }
+
+            val scroll = ScrollView(this).apply { addView(root) }
+            setContentView(scroll)
+            w("onCreate done")
+        } catch (t: Throwable) {
+            val sw = StringWriter()
+            t.printStackTrace(PrintWriter(sw))
+            w("ONCREATE ERR: ${t.javaClass.name}: ${t.message}\n$sw")
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        Log.i("NXDIAG", "onResume")
+        w("onResume")
     }
 
     private fun safeOpenFF() {
-        Log.i("NXDIAG", "safeOpenFF")
-        try { openFF() } catch (t: Throwable) { status.text = "ERR abrir: ${t.message}" }
+        w("safeOpenFF")
+        try { openFF() } catch (t: Throwable) { w("OPEN ERR: ${t.message}") }
     }
 
     private fun safeInject() {
         if (busy) return
         busy = true
+        w("safeInject start")
         status.text = "extraindo..."
-        Log.i("NXDIAG", "safeInject start")
         Thread {
             try {
                 val injectorLocal = File(filesDir, "nx_injector")
@@ -85,7 +112,7 @@ class MainActivity : Activity() {
                 assets.open("libnx_payload.so").use { input ->
                     payloadLocal.outputStream().use { input.copyTo(it) }
                 }
-                Log.i("NXDIAG", "assets extracted")
+                w("assets extracted")
 
                 val cmd = "cp '${injectorLocal.absolutePath}' /data/local/tmp/nx_injector && " +
                         "cp '${payloadLocal.absolutePath}' /data/local/tmp/libnx_payload.so && " +
@@ -101,7 +128,7 @@ class MainActivity : Activity() {
                     .start()
                 val out = p.inputStream.bufferedReader().readText()
                 val code = p.waitFor()
-                Log.i("NXDIAG", "su exit=$code")
+                w("su exit=$code out=${out.trim().take(200)}")
 
                 runOnUiThread {
                     val marker = File("/data/local/tmp/nx_payload.txt")
@@ -109,6 +136,7 @@ class MainActivity : Activity() {
                     status.text = "exit=$code\nsaida:\n${out.trim()}\nmarker: $markerText"
                 }
             } catch (t: Throwable) {
+                w("INJECT ERR: ${t.message}")
                 runOnUiThread { status.text = "ERR: ${t.message}" }
             } finally {
                 busy = false
