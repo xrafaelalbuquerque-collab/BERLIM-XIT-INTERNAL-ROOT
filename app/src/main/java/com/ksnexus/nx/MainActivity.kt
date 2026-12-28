@@ -8,86 +8,88 @@ import android.util.Log
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
-import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
-    private val diagExec = Executors.newSingleThreadExecutor()
-    @Volatile private var busy = false
-
-    private fun w(msg: String) {
-        Log.i("NXDIAG", msg)
-        diagExec.execute {
-            try {
-                File(filesDir, "nx_diag.txt").appendText("${System.currentTimeMillis()} $msg\n")
-            } catch (_: Throwable) {}
-        }
-    }
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        diagExec.execute {
-            try { File(filesDir, "nx_diag.txt").writeText("") } catch (_: Throwable) {}
-        }
-        w("onCreate start")
+        try {
+            val root = LinearLayout(this)
+            root.orientation = LinearLayout.VERTICAL
+            root.gravity = Gravity.CENTER_HORIZONTAL
+            root.setPadding(48, 48, 48, 48)
+            root.setBackgroundColor(Color.rgb(11, 15, 20))
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(48, 48, 48, 48)
-            setBackgroundColor(0xFF0B0F14.toInt())
-        }
+            status = TextView(this)
+            status.text = "pronto"
+            status.setTextColor(Color.WHITE)
+            status.textSize = 12f
+            status.gravity = Gravity.CENTER
+            status.setPadding(0, 24, 0, 24)
 
-        status = TextView(this).apply {
-            text = "pronto"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 24)
-        }
+            val open = Button(this)
+            open.text = "1. Abrir Free Fire"
+            open.setOnClickListener {
+                status.text = "botão 1 clicado"
+                Log.i("NXDIAG", "click 1")
+                safeOpenFF()
+            }
 
-        val open = Button(this).apply { text = "1. Abrir Free Fire" }
-        open.setOnClickListener {
-            status.text = "botão 1 clicado"
-            w("click 1")
-            safeOpenFF()
-        }
-
-        val inject = Button(this).apply { text = "2. Injetar" }
-        inject.setOnClickListener {
-            status.text = "botão 2 clicado"
-            w("click 2")
-            safeInject()
-        }
-
-        val both = Button(this).apply { text = "Abrir + Injetar (aguarda 8s)" }
-        both.setOnClickListener {
-            status.text = "botão 3 clicado"
-            w("click 3")
-            safeOpenFF()
-            Thread {
-                try { Thread.sleep(8000) } catch (_: InterruptedException) {}
+            val inject = Button(this)
+            inject.text = "2. Injetar"
+            inject.setOnClickListener {
+                status.text = "botão 2 clicado"
+                Log.i("NXDIAG", "click 2")
                 safeInject()
-            }.start()
-        }
+            }
 
-        listOf(status, open, inject, both).forEach {
-            root.addView(it, LinearLayout.LayoutParams(
+            val both = Button(this)
+            both.text = "Abrir + Injetar (aguarda 8s)"
+            both.setOnClickListener {
+                status.text = "botão 3 clicado"
+                Log.i("NXDIAG", "click 3")
+                safeOpenFF()
+                Thread {
+                    try { Thread.sleep(8000) } catch (_: InterruptedException) {}
+                    safeInject()
+                }.start()
+            }
+
+            root.addView(status, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ))
-        }
+            root.addView(open, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            root.addView(inject, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            root.addView(both, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
 
-        setContentView(ScrollView(this).apply { addView(root) })
-        w("onCreate done")
+            setContentView(root)
+            Log.i("NXDIAG", "onCreate done")
+        } catch (t: Throwable) {
+            Log.e("NXDIAG", "onCreate err", t)
+            val tv = TextView(this)
+            tv.text = "ERRO: ${t.message}"
+            tv.setTextColor(Color.RED)
+            setContentView(tv)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        w("onResume")
+        Log.i("NXDIAG", "onResume")
     }
 
     private fun safeOpenFF() {
@@ -95,7 +97,7 @@ class MainActivity : Activity() {
             openFF()
         } catch (t: Throwable) {
             status.text = "ERR abrir: ${t.message}"
-            w("openFF ERR: ${t.message}")
+            Log.e("NXDIAG", "openFF err", t)
         }
     }
 
@@ -106,19 +108,16 @@ class MainActivity : Activity() {
             if (i != null) {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(i)
-                w("openFF intent $pkg")
                 return
             }
         }
         status.text = "não achei o Free Fire instalado"
-        w("openFF: package not found")
     }
 
     private fun safeInject() {
         if (busy) return
         busy = true
         status.text = "extraindo..."
-        w("safeInject start")
         Thread {
             try {
                 val injectorLocal = File(filesDir, "nx_injector")
@@ -129,7 +128,6 @@ class MainActivity : Activity() {
                 assets.open("libnx_payload.so").use { input ->
                     payloadLocal.outputStream().use { input.copyTo(it) }
                 }
-                w("assets extracted")
 
                 val cmd = "cp '${injectorLocal.absolutePath}' /data/local/tmp/nx_injector && " +
                         "cp '${payloadLocal.absolutePath}' /data/local/tmp/libnx_payload.so && " +
@@ -145,7 +143,6 @@ class MainActivity : Activity() {
                     .start()
                 val out = p.inputStream.bufferedReader().readText()
                 val code = p.waitFor()
-                w("su exit=$code out=${out.trim().take(200)}")
 
                 runOnUiThread {
                     val marker = File("/data/local/tmp/nx_payload.txt")
@@ -153,16 +150,11 @@ class MainActivity : Activity() {
                     status.text = "exit=$code\nsaida:\n${out.trim()}\nmarker: $markerText"
                 }
             } catch (t: Throwable) {
-                w("INJECT ERR: ${t.message}")
+                Log.e("NXDIAG", "inject err", t)
                 runOnUiThread { status.text = "ERR: ${t.message}" }
             } finally {
                 busy = false
             }
         }.start()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        diagExec.shutdown()
     }
 }
