@@ -11,80 +11,78 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
-    private lateinit var diag: File
+    private val diagExec = Executors.newSingleThreadExecutor()
     @Volatile private var busy = false
 
     private fun w(msg: String) {
-        try { diag.appendText("${System.currentTimeMillis()} $msg\n") } catch (_: Throwable) {}
         Log.i("NXDIAG", msg)
+        diagExec.execute {
+            try {
+                File(filesDir, "nx_diag.txt").appendText("${System.currentTimeMillis()} $msg\n")
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val base = getExternalFilesDir(null) ?: filesDir
-        diag = File(base, "nx_diag.txt")
-        try { diag.writeText("") } catch (_: Throwable) {}
+        diagExec.execute {
+            try { File(filesDir, "nx_diag.txt").writeText("") } catch (_: Throwable) {}
+        }
         w("onCreate start")
 
-        Thread.setDefaultUncaughtExceptionHandler { _, e ->
-            val sw = StringWriter()
-            e.printStackTrace(PrintWriter(sw))
-            w("UNCAUGHT: ${e.javaClass.name}: ${e.message}\n$sw")
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(48, 48, 48, 48)
+            setBackgroundColor(0xFF0B0F14.toInt())
         }
 
-        try {
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(48, 48, 48, 48)
-                setBackgroundColor(0xFF0B0F14.toInt())
-            }
-
-            status = TextView(this).apply {
-                text = "pronto"
-                setTextColor(Color.WHITE)
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setPadding(0, 24, 0, 24)
-            }
-
-            val open = Button(this).apply { text = "1. Abrir Free Fire" }
-            open.setOnClickListener { safeOpenFF() }
-
-            val inject = Button(this).apply { text = "2. Injetar" }
-            inject.setOnClickListener { safeInject() }
-
-            val both = Button(this).apply { text = "Abrir + Injetar (aguarda 8s)" }
-            both.setOnClickListener {
-                safeOpenFF()
-                status.text = "aguardando FF abrir..."
-                Thread {
-                    try { Thread.sleep(8000) } catch (_: InterruptedException) {}
-                    safeInject()
-                }.start()
-            }
-
-            listOf(status, open, inject, both).forEach {
-                root.addView(it, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ))
-            }
-
-            val scroll = ScrollView(this).apply { addView(root) }
-            setContentView(scroll)
-            w("onCreate done")
-        } catch (t: Throwable) {
-            val sw = StringWriter()
-            t.printStackTrace(PrintWriter(sw))
-            w("ONCREATE ERR: ${t.javaClass.name}: ${t.message}\n$sw")
+        status = TextView(this).apply {
+            text = "pronto"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 24)
         }
+
+        val open = Button(this).apply { text = "1. Abrir Free Fire" }
+        open.setOnClickListener {
+            status.text = "botão 1 clicado"
+            w("click 1")
+            safeOpenFF()
+        }
+
+        val inject = Button(this).apply { text = "2. Injetar" }
+        inject.setOnClickListener {
+            status.text = "botão 2 clicado"
+            w("click 2")
+            safeInject()
+        }
+
+        val both = Button(this).apply { text = "Abrir + Injetar (aguarda 8s)" }
+        both.setOnClickListener {
+            status.text = "botão 3 clicado"
+            w("click 3")
+            safeOpenFF()
+            Thread {
+                try { Thread.sleep(8000) } catch (_: InterruptedException) {}
+                safeInject()
+            }.start()
+        }
+
+        listOf(status, open, inject, both).forEach {
+            root.addView(it, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+
+        setContentView(ScrollView(this).apply { addView(root) })
+        w("onCreate done")
     }
 
     override fun onResume() {
@@ -93,15 +91,34 @@ class MainActivity : Activity() {
     }
 
     private fun safeOpenFF() {
-        w("safeOpenFF")
-        try { openFF() } catch (t: Throwable) { w("OPEN ERR: ${t.message}") }
+        try {
+            openFF()
+        } catch (t: Throwable) {
+            status.text = "ERR abrir: ${t.message}"
+            w("openFF ERR: ${t.message}")
+        }
+    }
+
+    private fun openFF() {
+        val pkgs = listOf("com.dts.freefireth", "com.dts.freefiremax")
+        for (pkg in pkgs) {
+            val i = packageManager.getLaunchIntentForPackage(pkg)
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(i)
+                w("openFF intent $pkg")
+                return
+            }
+        }
+        status.text = "não achei o Free Fire instalado"
+        w("openFF: package not found")
     }
 
     private fun safeInject() {
         if (busy) return
         busy = true
-        w("safeInject start")
         status.text = "extraindo..."
+        w("safeInject start")
         Thread {
             try {
                 val injectorLocal = File(filesDir, "nx_injector")
@@ -144,16 +161,8 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun openFF() {
-        val pkgs = listOf("com.dts.freefireth", "com.dts.freefiremax")
-        for (pkg in pkgs) {
-            val i = packageManager.getLaunchIntentForPackage(pkg)
-            if (i != null) {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(i)
-                return
-            }
-        }
-        status.text = "não achei o Free Fire instalado"
+    override fun onDestroy() {
+        super.onDestroy()
+        diagExec.shutdown()
     }
 }
